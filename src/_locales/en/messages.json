@@ -128,6 +128,9 @@
   "pinned": {
     "message": "Pinned"
   },
+  "noMatchingTabs": {
+    "message": "No matching tabs"
+  },
   "popupEmptyHint": {
     "message": "Save open tabs to create a new collection."
   },
@@ -187,6 +190,9 @@
         "content": "$1"
       }
     }
+  },
+  "searchTabs": {
+    "message": "Search by title or URL"
   },
   "selectTabs": {
     "message": "Select Tabs"

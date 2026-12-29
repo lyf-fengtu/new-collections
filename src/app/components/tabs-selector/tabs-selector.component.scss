@@ -16,6 +16,7 @@ nc-tabs-selector {
   .header-container {
     background: var(--mat-sys-surface-container);
     display: flex;
+    flex-wrap: wrap;
     padding: 1rem 0.5rem 1rem 1rem;
     justify-content: space-between;
     align-items: center;
@@ -24,6 +25,11 @@ nc-tabs-selector {
     top: 0;
     z-index: 1;
     border-bottom: 1px solid var(--nc-dividers);
+
+    mat-form-field {
+      flex-basis: 100%;
+      margin: 0.5rem 0.5rem 0 0;
+    }
 
     .heading {
       font: var(--mat-sys-title-large);
@@ -67,6 +73,10 @@ nc-tabs-selector {
     .list-container {
       position: relative;
       display: block;
+
+      [role='status'] {
+        text-align: center;
+      }
 
       .mdc-list-item:hover.tab-group {
         &.prefix-group::before {

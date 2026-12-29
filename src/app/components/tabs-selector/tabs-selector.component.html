@@ -9,24 +9,38 @@
           <mat-checkbox
             color="primary"
             tabIndex="-1"
-            [checked]="allSelected$ | async"
-            [indeterminate]="someSelected$ | async"
+            [checked]="allSelected()"
+            [disabled]="!visibleTabs().length"
+            [indeterminate]="selectedCount() > 0 && !allSelected()"
             (change)="selectAll($event.checked)"
             data-testid="tab-selector-select-all">
           </mat-checkbox>
         </div>
       </div>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ 'searchTabs' | translate }}</mat-label>
+        <mat-icon matPrefix>search</mat-icon>
+        <input
+          #search
+          matInput
+          type="search"
+          autocomplete="off"
+          (input)="query.set(search.value)"
+          (keydown.enter)="$event.preventDefault()"
+          data-testid="tab-selector-search" />
+      </mat-form-field>
     </div>
     <div class="list-container">
       <mat-selection-list
-        [formField]="tabSelectorForm.list"
+        (selectionChange)="selectionChanged($event)"
         data-testid="tab-selector-list">
         @let _groupClasses = groupClasses();
 
-        @for (tab of tabs(); track tab.id) {
+        @for (tab of visibleTabs(); track tab.id) {
           <mat-list-option
             color="primary"
             [value]="tab"
+            [selected]="selected().has(tab)"
             [ngClass]="_groupClasses?.get(tab.id)">
             <div class="list-item">
               <nc-chip
@@ -43,6 +57,9 @@
           </mat-list-option>
         }
       </mat-selection-list>
+      @if (!visibleTabs().length) {
+        <p role="status">{{ 'noMatchingTabs' | translate }}</p>
+      }
     </div>
   </mat-dialog-content>
   <mat-dialog-actions align="end">
@@ -57,7 +74,7 @@
       type="submit"
       matButton="filled"
       color="primary"
-      [disabled]="tabSelectorForm().invalid()"
+      [disabled]="!selected().size"
       data-testid="tab-selector-submit">
       {{ 'save' | translate }}
     </button>

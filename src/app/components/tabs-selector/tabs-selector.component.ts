@@ -1,25 +1,12 @@
-import { AsyncPipe, NgClass } from '@angular/common';
-import {
-  AfterViewInit,
-  Component,
-  effect,
-  inject,
-  signal,
-  viewChild,
-  ViewEncapsulation
-} from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule } from '@angular/forms';
-import { form, FormField, minLength, required } from '@angular/forms/signals';
+import { NgClass } from '@angular/common';
+import { Component, computed, inject, signal, OnInit, ViewEncapsulation } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatListModule, MatSelectionList } from '@angular/material/list';
-import { MatTooltipModule } from '@angular/material/tooltip';
-import { filter, map, Observable, shareReplay, startWith, withLatestFrom } from 'rxjs';
+import { MatListModule, MatSelectionListChange } from '@angular/material/list';
 
 import { FaviconPipe } from '../../pipes/favicon.pipe';
 import { HostnamePipe } from '../../pipes/hostname.pipe';
@@ -33,13 +20,6 @@ import { ChipComponent } from '../chip/chip.component';
 type GroupClasses = Map<number, string[]>;
 
 /**
- * Form for selecting new tabs to add to existing or new group.
- */
-interface TabSelectorModel {
-  list: Tabs;
-}
-
-/**
  * @description
  *
  * Dialog for selecting specified tabs.
@@ -50,8 +30,6 @@ interface TabSelectorModel {
   styleUrl: './tabs-selector.component.scss',
   encapsulation: ViewEncapsulation.None,
   imports: [
-    AsyncPipe,
-    FormField,
     ChipComponent,
     FaviconPipe,
     HostnamePipe,
@@ -62,118 +40,76 @@ interface TabSelectorModel {
     MatIconModule,
     MatInputModule,
     MatListModule,
-    MatTooltipModule,
     NgClass,
-    ReactiveFormsModule,
     TranslatePipe,
   ],
 })
-export class TabsSelectorComponent implements AfterViewInit {
+export class TabsSelectorComponent implements OnInit {
   readonly #dialogRef = inject<MatDialogRef<TabsSelectorComponent, Tabs>>(MatDialogRef);
-
   readonly #tabs = inject<Tabs>(MAT_DIALOG_DATA);
-  readonly tabs = signal<Tabs>(this.#tabs);
+  readonly #groupColors = signal(new Map<number, string>());
 
-  readonly tabSelectorModel = signal<TabSelectorModel>({
-    list: [],
+  readonly query = signal('');
+  readonly visibleTabs = computed(() => {
+    const query = this.query().trim().toLowerCase();
+    if (!query) return this.#tabs;
+
+    return this.#tabs.filter(
+      (tab) => tab.title?.toLowerCase().includes(query) || tab.url?.toLowerCase().includes(query)
+    );
   });
 
-  /**
-   * Root group form.
-   */
-  readonly tabSelectorForm = form(this.tabSelectorModel, (schema) => {
-    required(schema.list);
-    minLength(schema.list, 1);
-  });
+  // A filtered-out option leaves the selection list, but its tab stays selected.
+  readonly selected = signal(new Set(this.#tabs.filter((tab) => tab.active)));
+  readonly selectedCount = computed(() => this.visibleTabs().filter((tab) => this.selected().has(tab)).length);
+  readonly allSelected = computed(() => this.selectedCount() > 0 && this.selectedCount() === this.visibleTabs().length);
 
-  /**
-   * List of checked items.
-   */
-  private readonly checkList$: Observable<Tabs> = toObservable(this.tabSelectorModel).pipe(
-    filter((values) => Boolean(values)),
-    map(({ list }) => list),
-    shareReplay(1)
-  );
+  readonly groupClasses = computed<GroupClasses>(() => {
+    const tabs = this.visibleTabs();
+    const classes: GroupClasses = new Map();
+    for (const [i, tab] of tabs.entries()) {
+      const color = this.#groupColors().get(tab.groupId);
+      if (!color) continue;
 
-  /**
-   * Number of items selected in the list.
-   */
-  readonly selectionLength$: Observable<number> = this.checkList$.pipe(
-    startWith([]),
-    map((list) => list?.length ?? 0),
-    shareReplay(1)
-  );
-
-  /**
-   * True if all list items are selected.
-   */
-  readonly allSelected$: Observable<boolean> = this.selectionLength$.pipe(
-    map((len) => len === this.tabs().length),
-    shareReplay(1)
-  );
-
-  /**
-   * True if any list items are selected.
-   */
-  readonly someSelected$: Observable<boolean> = this.checkList$.pipe(
-    withLatestFrom(this.allSelected$),
-    map(([list, allSelected]) => list.length > 0 && !allSelected)
-  );
-
-  /**
-   * Reference to list component.
-   */
-  private listComponent = viewChild(MatSelectionList);
-
-  readonly groupClasses = signal<GroupClasses>(null);
-
-  constructor() {
-    effect(async () => {
-      const tabs = this.tabs().filter((tab) => tab.groupId > -1);
-
-      if (tabs?.length > 0) {
-        const groupClasses: GroupClasses = new Map();
-
-        for (const [i, tab] of tabs.entries()) {
-          const tabGroup = await chrome.tabGroups.get(tab.groupId);
-
-          if (tabGroup) {
-            const isFirstInGroup = !i || tabs[i - 1]?.groupId !== tabGroup.id;
-            const isLastInGroup = i === tabs.length - 1 || tabs[i + 1]?.groupId !== tabGroup.id;
-            const prefixClass: string = isFirstInGroup ? 'prefix-group' : '';
-            const suffixClass: string = isLastInGroup ? 'suffix-group' : '';
-
-            groupClasses.set(tab.id, ['tab-group', `group-color-${tabGroup.color}`, prefixClass, suffixClass]);
-          }
-        }
-
-        this.groupClasses.set(groupClasses);
-      }
-    });
-  }
-
-  ngAfterViewInit() {
-    const activeTab = this.tabs().filter((tab) => tab.active);
-
-    if (activeTab?.length > 0) {
-      this.tabSelectorForm.list().value.set(activeTab);
+      const names = ['tab-group', `group-color-${color}`];
+      if (tabs[i - 1]?.groupId !== tab.groupId) names.push('prefix-group');
+      if (tabs[i + 1]?.groupId !== tab.groupId) names.push('suffix-group');
+      classes.set(tab.id, names);
     }
+    return classes;
+  });
+
+  async ngOnInit() {
+    const colors = new Map<number, string>();
+    for (const tab of this.#tabs) {
+      if (tab.groupId < 0 || colors.has(tab.groupId)) continue;
+
+      const group = await chrome.tabGroups.get(tab.groupId);
+      if (group) colors.set(group.id, group.color);
+    }
+    this.#groupColors.set(colors);
   }
 
-  /**
-   * Selects all items in the list.
-   */
+  selectionChanged({ options }: MatSelectionListChange) {
+    const selected = new Set(this.selected());
+    for (const option of options) {
+      if (option.selected) selected.add(option.value);
+      else selected.delete(option.value);
+    }
+    this.selected.set(selected);
+  }
+
   selectAll(checked: boolean) {
-    const listComponent = this.listComponent();
-    return checked ? listComponent.selectAll() : listComponent.deselectAll();
+    const selected = new Set(this.selected());
+    for (const tab of this.visibleTabs()) {
+      if (checked) selected.add(tab);
+      else selected.delete(tab);
+    }
+    this.selected.set(selected);
   }
 
-  /**
-   * Handles form submit.
-   */
   save(event: Event) {
     event.preventDefault();
-
-    this.#dialogRef.close(this.tabSelectorModel().list);
+    this.#dialogRef.close(this.#tabs.filter((tab) => this.selected().has(tab)));
   }
 }
